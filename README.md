@@ -1,25 +1,22 @@
-# scilifelab-hackathon-20261201
-Template repo for the AI Hackathon on 2026-12-01: https://www.scilifelab.se/event/hackathon-ai-agents-transforming-life-sciences-medicine-and-healthcare/
-
-> **Participants:** create a new repository using this one as a template (top right corner of this page: Use this template -> Create a new repository) and fill in the sections below.
-
-This is a very basic repo to help you get started. Feel free to change anything about it, but please follow the structure for presentation and the project description in this README file.
-
-The technical part is on you.
+# Stardesign-hackathon-20261201
 
 ## Team
 
-_Fill out the info about your team._
-
-**Team name:** _TBD_
+**Team name:** STAR Design
 
 | Name | Affiliation | GitHub |
 |------|-------------|--------|
-|      |             |        |
+| Laura |      Astrazeneca       |  @lvweesep     |
+| Camil |      KTH&Astrazeneca   |  @CamillP      |
+| Kinga |      Astrazeneca       |  @jkinga      |
+| Arnab  |     Mälardalen        |  @arnabfly      |
+| Hong  |     ScilifeLab        |  @arnabfly      |
 
 ## Project description
 
-_What problem are you solving, who is it for, and how do AI agents help? (2–5 sentences)_
+We’re helping aptamer researchers decide which fragment combinations to test in the lab. Linking two fragments can help them bind a target more tightly, but one fragment can also disrupt the fold the other needs.
+
+Our AI agents work in a loop. Assemblers propose combinations, scorers predict folding and binding, and a diagnostic agent explains where fragments interfere. A reviser sends suggested changes back to the assemblers. Researchers get a ranked shortlist of designs and plain-language rules they can test. Our first benchmark is whether the agents can identify the best-performing linker length in published thrombin data with the binding measurements hidden. It can suggest using other aptamers from the pool. We'd give the agents sequence and tools to predict the folds.
 
 ## Results / demo
 
