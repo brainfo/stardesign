@@ -103,10 +103,6 @@ Only four steps can call an LLM, and all of them are optional: without a key eve
 | Reviser | `Qwen3-235B-A22B` | `gpt-6-luna` + `gemma3-27b` (proposals merged) |
 | Reporter | `Qwen3-235B-A22B` | `gpt-6-luna` |
 
-The all-Qwen runs are `runs/llm-20261201-114018`, `llm-merged-20261201-115038`, `llm-20261201-135424` and `llm-20261201-140106`. Their reports did not record the model, so it is inferred: `OPENLLM_MODEL` is empty in `.env`, so every role takes the first chat model the endpoint lists, which was `Qwen3-235B-A22B`. The per-role run records its models in `report.json` (`summary.llm_models`). With nothing set, a new run is all-Qwen.
-
-**Models are set per role.** Each role reads its own variable from `.env`: `OPENLLM_MODEL_ASSEMBLER`, `OPENLLM_MODEL_REVISER`, `OPENLLM_MODEL_DIAGNOSTICIAN`, `OPENLLM_MODEL_REPORTER`. A role left empty uses `OPENLLM_MODEL`; if that is empty too, it uses the first chat-capable model the SciLifeLab Open LLM endpoint lists (embedding models such as `bge-m3` are skipped). The two proposer roles accept a comma-separated list: every listed model proposes, the valid proposals are merged, and each rationale is tagged `[model]`. A model that fails or times out does not affect the others. Sampling is fixed at temperature 0.3 and 1500 tokens. `.env.example` has the variables as commented lines.
-
 ### How the score is computed
 
 The score is one deterministic formula (`stardesign/scoring.py`, with `avidity.py` and `folding.py`). There are no learned weights, and the LLM never scores anything. For a design (5' aptamer + linker + 3' aptamer):
@@ -114,17 +110,13 @@ The score is one deterministic formula (`stardesign/scoring.py`, with `avidity.p
 1. **Monomer Kd priors.** Each aptamer's reported Kd from the pool (geometric mean when several values are on record). An aptamer with no measured Kd gets a default of 1000 nM.
 2. **Fold integrity.** ViennaRNA (DNA parameters, 37 °C, 0.15 M Na⁺) folds each aptamer alone and inside the whole construct. Integrity is 1 minus the average change in pairing probability over the aptamer's core positions (its G-tract guanines and the positions it pairs when alone), floored at 0.05. Each aptamer's **effective Kd = prior Kd / integrity**.
 3. **Effective molarity of the linker.** An ideal Gaussian chain (0.6 nm per nucleotide, Kuhn length 3 nm, plus 2 nt of junction slack) gives the effective concentration `c_eff` of the second aptamer at the first one's site, averaged over the allowed exosite gap (5 to 7 nm; one fitted value with `--calibrated`). It is multiplied by the linker's **flexibility** (1 minus the fraction of the linker that is base-paired) and an **epitope factor**: 1 when both aptamers are assigned to different exosites, 0.5 when one aptamer's site is unknown, 0 when both sit on the same site.
-4. **Bivalent Kd.** `Kd_bi = Kd_strong / (1 + c_eff / Kd_weak)`, where strong and weak are the tighter and looser effective Kd.
-5. **Score.** `score = 9 − log10(Kd_bi in nM) − 0.002 × length in nt`. The length term only breaks ties toward shorter constructs.
-
 ```
 contour length = (linker nucleotides + 2 junction nt) × 0.6 nm per nucleotide
 RMS distance   = sqrt(contour × 3.0 nm)
 ```
-
-Where each is used. The score never reads the RMS number itself; it uses its square: `c_eff` is the Gaussian-chain probability that the two linker ends meet at the exosite gap `d`, `(3 / (2π·RMS²))^(3/2) × exp(−3·d² / (2·RMS²))` in molar units, averaged over the allowed gap. The contour length feeds the same calculation (RMS² = contour × Kuhn length) and the `SPAN_SHORT` warning (the fully stretched linker is shorter than the nearest allowed gap). The RMS distance also drives the `SPAN_LONG` warning (above 1.6 × the farthest allowed gap) and is shown to the LLM diagnostician and in the reports.
-
-Because `c_eff` is much larger than `Kd_weak`, this is approximately *pKd of each aptamer + log10(c_eff)*, which is the usual avidity picture: affinities multiply, and the linker contributes an effective concentration.
+`c_eff` is the Gaussian-chain probability that the two linker ends meet at the exosite gap `d`, `(3 / (2π·RMS²))^(3/2) × exp(−3·d² / (2·RMS²))` in molar units, averaged over the allowed gap.
+4. **Bivalent Kd.** `Kd_bi = Kd_strong / (1 + c_eff / Kd_weak)`, where strong and weak are the tighter and looser effective Kd.
+5. **Score.** `score = 9 − log10(Kd_bi in nM) − 0.002 × length in nt`. The length term only breaks ties toward shorter constructs.
 
 **Computed and shown, but not in the score:** G4Hunter, ensemble defect, longest palindrome, homodimer energy, cross-pairing between the two aptamers and the G-run checks. The `diagnose` node turns them into findings; they do not change a score or remove a design from the shortlist.
 
