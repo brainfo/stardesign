@@ -53,6 +53,7 @@ The organizers provide a key for [SciLifeLab Open LLM](https://openllm.scilifela
 uv run python -m stardesign.run --offline   # deterministic policies, no API key needed; writes runs/<timestamp>/report.html (+ report.json, candidates.csv/.fasta)
 uv run python -m stardesign.run             # also uses Open LLM for extra proposals and explanations if OPENLLM_API_KEY is in .env
 uv run python -m stardesign.benchmark       # hidden-measurement linker-length benchmark (Hasegawa 2008)
+uv run python -m stardesign.llm_compare     # measure every chat model on the project's own LLM prompts (about 12 calls)
 uv run python -m stardesign.calibration     # estimate the effective bridging distance from the published linker series
 uv run python -m stardesign.run --offline --calibrated   # design with that distance instead of the 5-7 nm prior
 uv run python -m stardesign.html_report runs/<dir>   # re-render a run's report.html
@@ -80,6 +81,40 @@ graph TD;
 | `revise` | Maps findings to new linker lengths (bracketed refinement), linker composition, orientation, module swaps and **module trims**. A trim that equals a measured truncation uses that module's own Kd; any other trim gets a Kd prior from the median cost per removed nucleotide in the pool's measured truncation series, and never cuts into the G-tract core. |
 | `finalize` | Diverse ranked shortlist (designs whose two exosites are both inferred), a separate exploratory list (one module's epitope unknown), testable rules computed from the scored archive, controls, and the multivalent constructs already in the pool. |
 
+### Which model is behind each role
+
+Only four steps can call an LLM, and all of them are optional: without a key every one falls back to a deterministic policy. The scorer never calls an LLM, and an LLM never sets a score or a Kd. Proposals it makes are validated, then scored by the same code as everything else.
+
+| Role (node) | LLM? | What the LLM does | Without it |
+|---|---|---|---|
+| Assembler (`assemble`, first pass) | optional | Proposes up to 6 extra designs and up to 3 new aptamer sequences (per model). A new sequence's exosite always comes from its similarity to TBA15 / TBA29, never from the LLM's claim (a disagreement is noted on the module), and it gets a pessimistic default Kd of 1000 nM. | Seeds only: TBA15 + TBA29 length scan, pool combinations, exploratory modules |
+| Scorer (`score`) | **no** | Nothing. ViennaRNA, G4Hunter and the chain model. | Same |
+| Diagnostician (`diagnose`) | optional | Writes the plain-language explanation of the best design each round (at most about 60 words). The findings themselves are deterministic. | Template sentence built from the findings |
+| Reviser (`revise`) | optional | Up to 6 extra proposals per round (per model), added to the heuristic ones | Heuristic proposals only |
+| Report (`finalize`) | optional | A summary paragraph (at most about 120 words). The shortlist, rules and numbers are deterministic. | No summary paragraph |
+
+**Models are set per role.** Each role reads its own variable from `.env`: `OPENLLM_MODEL_ASSEMBLER`, `OPENLLM_MODEL_REVISER`, `OPENLLM_MODEL_DIAGNOSTICIAN`, `OPENLLM_MODEL_REPORTER`. A role left empty uses `OPENLLM_MODEL`; if that is empty too, it uses the first chat-capable model the SciLifeLab Open LLM endpoint lists (embedding models such as `bge-m3` are skipped). The two proposer roles accept a comma-separated list: every listed model proposes, the valid proposals are merged, and each rationale is tagged `[model]`. A model that fails or times out does not affect the others. Sampling is fixed at temperature 0.3 and 1500 tokens. `.env.example` has the variables as commented lines.
+
+**Which model? The automatic default is arbitrary.** "First listed" was never an evaluation. `uv run python -m stardesign.llm_compare` runs every chat model on this project's own two LLM prompts, built from a real two-round search (55 designs, best 14.69), and writes `llm_compare.md`. Result on 2026-12-01, one prompt per model at temperature 0.3, with three calls in parallel. This is an anecdote, not a benchmark:
+
+| Model | Proposal call | Valid / new designs | Best new score | Explanation |
+|---|---|---|---|---|
+| `Qwen3-235B-A22B` | 181.3 s | HTTP 504 (timed out) | - | correct, 33 words |
+| `gemma3-27b` | 12.4 s | 6 / 6 | 13.69 | correct, 37 words |
+| `Qwen/Qwen3.8-27B` | 21.7 s | no usable JSON (cause not recorded at the time) | - | correct, 40 words |
+| `Mistral-Large-3-675B-Instruct-2512-NVFP4` | 181.2 s | HTTP 504 (timed out) | - | correct, 24 words |
+| `gpt-6-luna` | 3.7 s | 6 / 6 | 13.72 | correct, 23 words |
+| `gpt-6.1-terra` | 5.9 s | 5 / 5 | 14.71 | correct, 3 words |
+
+- The two largest models timed out on the proposal call. Running three calls at once may have added load, so this rules them out for this endpoint at this moment, not for good.
+- Every model explained the best design correctly. The explanation prompt now states which direction of each number is good, because one model had read low cross-pairing as a limitation before that was added.
+- A best new score of 14.71 against a search best of 14.69 is a difference of 0.02, well inside the score's own range, so it does not count as an improvement.
+- Replies that come back empty or cut off at the token limit are now reported as such in `last_error`.
+
+A run with the models set per role (`OPENLLM_MODEL_ASSEMBLER` and `_REVISER` = `gpt-6-luna,gemma3-27b`, `_DIAGNOSTICIAN` = `gemma3-27b`, `_REPORTER` = `gpt-6-luna`) took 58 s end to end with 10 LLM calls (assembler 2, diagnostician 3, reviser 4, reporter 1). Its LLM-proposed designs did not beat the search's best, so the LLM adds diversity but did not change the top design. That assignment demonstrates the mechanism; it is not a tuned recommendation.
+
+Each report records which model did what: `summary.llm_models` and `summary.llm_calls_by_role` in `report.json`, the models in the subtitle of `report.html`, and `explanation_model` on each round's trace entry. `llm_calls` counts every call, including the report's summary paragraph. LLM-written text is labelled unverified in the report.
+
 ### How the score is computed
 
 The score is one deterministic formula (`stardesign/scoring.py`, with `avidity.py` and `folding.py`). There are no learned weights, and the LLM never scores anything. For a design (5' aptamer + linker + 3' aptamer):
@@ -89,6 +124,11 @@ The score is one deterministic formula (`stardesign/scoring.py`, with `avidity.p
 3. **Effective molarity of the linker.** An ideal Gaussian chain (0.6 nm per nucleotide, Kuhn length 3 nm, plus 2 nt of junction slack) gives the effective concentration `c_eff` of the second aptamer at the first one's site, averaged over the allowed exosite gap (5 to 7 nm; one fitted value with `--calibrated`). It is multiplied by the linker's **flexibility** (1 minus the fraction of the linker that is base-paired) and an **epitope factor**: 1 when both aptamers are assigned to different exosites, 0.5 when one aptamer's site is unknown, 0 when both sit on the same site.
 4. **Bivalent Kd.** `Kd_bi = Kd_strong / (1 + c_eff / Kd_weak)`, where strong and weak are the tighter and looser effective Kd.
 5. **Score.** `score = 9 − log10(Kd_bi in nM) − 0.002 × length in nt`. The length term only breaks ties toward shorter constructs.
+
+```
+contour length = (linker nucleotides + 2 junction nt) × 0.6 nm per nucleotide
+RMS distance   = sqrt(contour × 3.0 nm)
+```
 
 Because `c_eff` is much larger than `Kd_weak`, this is approximately *pKd of each aptamer + log10(c_eff)*, which is the usual avidity picture: affinities multiply, and the linker contributes an effective concentration.
 
