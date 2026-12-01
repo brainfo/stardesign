@@ -24,6 +24,6 @@
     "Kd1 and Kd2 come from a two-site fit. Linker 0 and linker 5 are close under the arithmetic mean of Kd1 and Kd2 (0.145 vs 0.155 nM), so 'best length' is sharply defined only by Kd1.",
     "Affinity is non-monotonic in linker length (10 dT is the weakest dimer), which an ideal-chain model cannot produce.",
     "Only four lengths were measured, so rank correlations over them have very low power.",
-    "The paper quotes the exosite I - exosite II distance (3.4 nm) used as a geometric parameter in stardesign.config.Physics; this is geometry, not binding data, but it comes from the same paper."
+    "The paper quotes 3.4 nm for the exosite I - exosite II distance. stardesign.config.Physics now defaults to a 5-7 nm gap supplied by the project, and 3.4 nm is covered by the benchmark's sensitivity sweep."
   ]
 }

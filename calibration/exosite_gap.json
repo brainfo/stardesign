@@ -1,0 +1,73 @@
+{
+ "effective_gap_nm": 3.55,
+ "band_nm": [
+  3.5,
+  3.6
+ ],
+ "estimate_range_nm": [
+  2.4,
+  3.55
+ ],
+ "best_length_match": {
+  "gap_nm": 3.55,
+  "band_nm": [
+   3.5,
+   3.6
+  ],
+  "target_dT": 5,
+  "length_error_nt": 0
+ },
+ "curve_fit": {
+  "gap_nm": 2.4,
+  "band_nm": [
+   1.9,
+   2.8
+  ],
+  "sse_log10_sq": 0.416,
+  "model_best_length_nt": 1
+ },
+ "at_rise_nm_per_nt": 0.6,
+ "kuhn_nm": 3.0,
+ "junction_slack_nt": 2.0,
+ "metric": "Kd1 (the paper's own reading of 'best')",
+ "n_points": 4,
+ "by_rise": {
+  "0.5": {
+   "best_gap_nm": 2.2,
+   "band_nm": [
+    1.7,
+    2.6
+   ]
+  },
+  "0.6": {
+   "best_gap_nm": 2.4,
+   "band_nm": [
+    1.9,
+    2.8
+   ]
+  },
+  "0.7": {
+   "best_gap_nm": 2.6,
+   "band_nm": [
+    2.0,
+    3.1
+   ]
+  }
+ },
+ "geomean_kd_fit": {
+  "best_gap_nm": 2.4,
+  "band_nm": [
+   2.1,
+   2.7
+  ]
+ },
+ "prior_gap_nm": [
+  5.0,
+  7.0
+ ],
+ "source": "Hasegawa H, Taira K, Sode K, Ikebukuro K. Improvement of Aptamer Affinity by Dimerization. Sensors 2008, 8(2), 1090-1098. Table 1 (sequences), Table 2 (SPR binding parameters)",
+ "fit": "one parameter (single bridging distance) with a free additive offset; the band is the set of distances about as good as the best, not a confidence interval",
+ "in_sample": true,
+ "caveat": "Four constructs, and the ideal-chain model cannot reproduce the non-monotonic trend. Using this value in a design run makes the benchmark in-sample: it then shows consistency with the paper, not predictive power.",
+ "fitted_utc": "2026-12-01T13:09:25Z"
+}

@@ -50,9 +50,12 @@ The organizers provide a key for [SciLifeLab Open LLM](https://openllm.scilifela
 ## Agent graph (assemble → score → diagnose → revise → re-assemble)
 
 ```bash
-uv run python -m stardesign.run --offline   # deterministic policies, no API key needed; writes runs/<timestamp>/report.md
+uv run python -m stardesign.run --offline   # deterministic policies, no API key needed; writes runs/<timestamp>/report.html (+ report.json, candidates.csv/.fasta)
 uv run python -m stardesign.run             # also uses Open LLM for extra proposals and explanations if OPENLLM_API_KEY is in .env
 uv run python -m stardesign.benchmark       # hidden-measurement linker-length benchmark (Hasegawa 2008)
+uv run python -m stardesign.calibration     # estimate the effective bridging distance from the published linker series
+uv run python -m stardesign.run --offline --calibrated   # design with that distance instead of the 5-7 nm prior
+uv run python -m stardesign.html_report runs/<dir>   # re-render a run's report.html
 uv run python -m stardesign.aptagraph --refresh   # optional: cache the other thrombin records from AptaGraph (read-only GETs)
 uv run pytest -q
 ```
@@ -72,14 +75,42 @@ graph TD;
 |---|---|
 | `init` | Loads the pool (`data/*.parquet`, plus the AptaGraph cache if present: ~36 more aptamers, extra Kd records, exact SELEX primers) into a module registry. Exosite I/II is **inferred** from similarity to TBA15 / TBA29; neither source has epitope labels. |
 | `assemble` | Seeds TBA15 + TBA29 (both orders, coarse poly-T scan) plus pool-module combinations; later validates, de-duplicates and caps the reviser's proposals. |
-| `score` | ViennaRNA ensemble folds (DNA parameters) of each module alone and in the construct, G4Hunter, and an ideal-chain linker-geometry term. |
-| `diagnose` | Deterministic findings (span too short/long, cross-pairing, disrupted module core, structured linker, G-run register risk, weak module) plus a plain-language explanation. |
+| `score` | The measuring tools; they emit numbers, never verdicts. ViennaRNA ensemble folds (DNA parameters) of each module alone and in the construct, ensemble defect, homodimer energy and longest palindrome, G4Hunter, and an ideal-chain linker-geometry term averaged over the 5-7 nm exosite gap. Only the fold-integrity and geometry terms enter the score. |
+| `diagnose` | Applies thresholds to the score node's numbers and emits findings with suggested fixes (span too short/long, cross-pairing, disrupted module core, structured linker, G-run register risk, self-complementarity, weak module), plus a plain-language explanation. Findings flag designs; they do not change a score or remove a design from the shortlist. |
 | `revise` | Maps findings to new linker lengths (bracketed refinement), linker composition, orientation, module swaps and **module trims**. A trim that equals a measured truncation uses that module's own Kd; any other trim gets a Kd prior from the median cost per removed nucleotide in the pool's measured truncation series, and never cuts into the G-tract core. |
 | `finalize` | Diverse ranked shortlist (designs whose two exosites are both inferred), a separate exploratory list (one module's epitope unknown), testable rules computed from the scored archive, controls, and the multivalent constructs already in the pool. |
 
+### How the score is computed
+
+The score is one deterministic formula (`stardesign/scoring.py`, with `avidity.py` and `folding.py`). There are no learned weights, and the LLM never scores anything. For a design (5' aptamer + linker + 3' aptamer):
+
+1. **Monomer Kd priors.** Each aptamer's reported Kd from the pool (geometric mean when several values are on record). An aptamer with no measured Kd gets a default of 1000 nM.
+2. **Fold integrity.** ViennaRNA (DNA parameters, 37 °C, 0.15 M Na⁺) folds each aptamer alone and inside the whole construct. Integrity is 1 minus the average change in pairing probability over the aptamer's core positions (its G-tract guanines and the positions it pairs when alone), floored at 0.05. Each aptamer's **effective Kd = prior Kd / integrity**.
+3. **Effective molarity of the linker.** An ideal Gaussian chain (0.6 nm per nucleotide, Kuhn length 3 nm, plus 2 nt of junction slack) gives the effective concentration `c_eff` of the second aptamer at the first one's site, averaged over the allowed exosite gap (5 to 7 nm; one fitted value with `--calibrated`). It is multiplied by the linker's **flexibility** (1 minus the fraction of the linker that is base-paired) and an **epitope factor**: 1 when both aptamers are assigned to different exosites, 0.5 when one aptamer's site is unknown, 0 when both sit on the same site.
+4. **Bivalent Kd.** `Kd_bi = Kd_strong / (1 + c_eff / Kd_weak)`, where strong and weak are the tighter and looser effective Kd.
+5. **Score.** `score = 9 − log10(Kd_bi in nM) − 0.002 × length in nt`. The length term only breaks ties toward shorter constructs.
+
+Because `c_eff` is much larger than `Kd_weak`, this is approximately *pKd of each aptamer + log10(c_eff)*, which is the usual avidity picture: affinities multiply, and the linker contributes an effective concentration.
+
+**Computed and shown, but not in the score:** G4Hunter, ensemble defect, longest palindrome, homodimer energy, cross-pairing between the two aptamers and the G-run checks. The `diagnose` node turns them into findings; they do not change a score or remove a design from the shortlist.
+
+| Assumption | Value | Basis |
+|---|---|---|
+| Exosite gap | 5 to 7 nm | project-supplied (50 to 70 Å); `--calibrated` uses the 3.55 nm fitted to Hasegawa 2008 |
+| Linker rise per nucleotide | 0.6 nm | literature range 0.55 to 0.70 nm |
+| Kuhn length | 3.0 nm | single-stranded DNA at about 150 mM salt |
+| Junction slack | 2 nt | keeps a 0-nt linker's reach finite |
+| Orientation efficiency | 1.0 | ideal chain; real effective molarities are lower, so absolute Kd values are not meaningful |
+| Default Kd for an unmeasured aptamer | 1000 nM | conservative |
+| Integrity floor | 0.05 | caps the Kd penalty from a disrupted fold at 20× |
+| Length penalty | 0.002 per nt | tie-break only |
+| Kd noise floor | 0.5 log10 | sets the width of the score range, never the ranking |
+
 Things to know before trusting a number:
 
-- Scores are an **ideal-chain ranking index**, not predicted Kd. ViennaRNA cannot fold G-quadruplexes, so "fold interference" means a change in the pairing state of each module's core.
+- Scores are an **ideal-chain ranking index**, not predicted Kd. ViennaRNA cannot fold G-quadruplexes, so "fold interference" means a change in the pairing state of each module's core. Structure prediction is 2D only (ViennaRNA); there is no 3D modelling.
+- The exosite gap is a project-supplied 5-7 nm (exosite to exosite), not derived from a structure here. A linker spans the distance between the two aptamers' termini in the bound state, which can differ. Fitting the model to the one published linker series (Hasegawa 2008, four constructs) gives an effective bridging distance of about **2.4 to 3.55 nm**: 2.4 nm fits all four affinities best, 3.55 nm is where the model's preferred length equals the paper's best (5 dT). Every report states this estimate. `--calibrated` designs with the 3.55 nm value; the hidden-data benchmark is then in-sample (it shows consistency, not prediction), so the default stays the 5-7 nm prior and the benchmark's parts A to C stay the held-out test.
+- Each run writes `report.html` (the human-readable report, built with the shared html-kit), `candidates.csv` / `candidates.fasta` / `modules.fasta` (the shortlisted designs with part spans, G-tract positions and the 2D structure, for 3D modelling elsewhere), plus `report.json` / `report.md`.
+- Only `stardesign/calibration.py` and `stardesign/benchmark.py` may read `benchmarks/hasegawa2008_table2.json`; the design agents read just the fitted result in `calibration/exosite_gap.json` (a test enforces both).
 - The pool mixes labs, buffers and assays; module Kd priors are hypotheses. Every score carries a range built from the Kd values on record, widened to an assumed noise floor (`Physics.kd_noise_floor_log10`, an assumption: only one aptamer, TBA15, has two distinct Kd values on record, 84 vs 112.5 nM). Rows from bi/multivalent-ligand papers (e.g. `TBV-08`, `16T`, `cTT-2`, `cUB-1`) and chemically functionalized aptamers (`TBL1-3`, whose non-natural bases were written as plain letters) are excluded from the module pool.
-- `benchmarks/hasegawa2008_table2.json` is held-out truth: only `stardesign/benchmark.py` reads it (a test enforces this).
 - The pool's `redistributable` column is `False` for every row; check the licence before making the repository public.
