@@ -93,27 +93,19 @@ Only four steps can call an LLM, and all of them are optional: without a key eve
 | Reviser (`revise`) | optional | Up to 6 extra proposals per round (per model), added to the heuristic ones | Heuristic proposals only |
 | Report (`finalize`) | optional | A summary paragraph (at most about 120 words). The shortlist, rules and numbers are deterministic. | No summary paragraph |
 
+**Which model ran each role.**
+
+| Role | All-Qwen runs (nothing set in `.env`) | Per-role run (`runs/llm-roles-20261201-145955`) |
+|---|---|---|
+| Assembler | `Qwen3-235B-A22B` | `gpt-6-luna` + `gemma3-27b` (proposals merged) |
+| Scorer | no LLM | no LLM |
+| Diagnostician | `Qwen3-235B-A22B` | `gemma3-27b` |
+| Reviser | `Qwen3-235B-A22B` | `gpt-6-luna` + `gemma3-27b` (proposals merged) |
+| Reporter | `Qwen3-235B-A22B` | `gpt-6-luna` |
+
+The all-Qwen runs are `runs/llm-20261201-114018`, `llm-merged-20261201-115038`, `llm-20261201-135424` and `llm-20261201-140106`. Their reports did not record the model, so it is inferred: `OPENLLM_MODEL` is empty in `.env`, so every role takes the first chat model the endpoint lists, which was `Qwen3-235B-A22B`. The per-role run records its models in `report.json` (`summary.llm_models`). With nothing set, a new run is all-Qwen.
+
 **Models are set per role.** Each role reads its own variable from `.env`: `OPENLLM_MODEL_ASSEMBLER`, `OPENLLM_MODEL_REVISER`, `OPENLLM_MODEL_DIAGNOSTICIAN`, `OPENLLM_MODEL_REPORTER`. A role left empty uses `OPENLLM_MODEL`; if that is empty too, it uses the first chat-capable model the SciLifeLab Open LLM endpoint lists (embedding models such as `bge-m3` are skipped). The two proposer roles accept a comma-separated list: every listed model proposes, the valid proposals are merged, and each rationale is tagged `[model]`. A model that fails or times out does not affect the others. Sampling is fixed at temperature 0.3 and 1500 tokens. `.env.example` has the variables as commented lines.
-
-**Which model? The automatic default is arbitrary.** "First listed" was never an evaluation. `uv run python -m stardesign.llm_compare` runs every chat model on this project's own two LLM prompts, built from a real two-round search (55 designs, best 14.69), and writes `llm_compare.md`. Result on 2026-12-01, one prompt per model at temperature 0.3, with three calls in parallel. This is an anecdote, not a benchmark:
-
-| Model | Proposal call | Valid / new designs | Best new score | Explanation |
-|---|---|---|---|---|
-| `Qwen3-235B-A22B` | 181.3 s | HTTP 504 (timed out) | - | correct, 33 words |
-| `gemma3-27b` | 12.4 s | 6 / 6 | 13.69 | correct, 37 words |
-| `Qwen/Qwen3.8-27B` | 21.7 s | no usable JSON (cause not recorded at the time) | - | correct, 40 words |
-| `Mistral-Large-3-675B-Instruct-2512-NVFP4` | 181.2 s | HTTP 504 (timed out) | - | correct, 24 words |
-| `gpt-6-luna` | 3.7 s | 6 / 6 | 13.72 | correct, 23 words |
-| `gpt-6.1-terra` | 5.9 s | 5 / 5 | 14.71 | correct, 3 words |
-
-- The two largest models timed out on the proposal call. Running three calls at once may have added load, so this rules them out for this endpoint at this moment, not for good.
-- Every model explained the best design correctly. The explanation prompt now states which direction of each number is good, because one model had read low cross-pairing as a limitation before that was added.
-- A best new score of 14.71 against a search best of 14.69 is a difference of 0.02, well inside the score's own range, so it does not count as an improvement.
-- Replies that come back empty or cut off at the token limit are now reported as such in `last_error`.
-
-A run with the models set per role (`OPENLLM_MODEL_ASSEMBLER` and `_REVISER` = `gpt-6-luna,gemma3-27b`, `_DIAGNOSTICIAN` = `gemma3-27b`, `_REPORTER` = `gpt-6-luna`) took 58 s end to end with 10 LLM calls (assembler 2, diagnostician 3, reviser 4, reporter 1). Its LLM-proposed designs did not beat the search's best, so the LLM adds diversity but did not change the top design. That assignment demonstrates the mechanism; it is not a tuned recommendation.
-
-Each report records which model did what: `summary.llm_models` and `summary.llm_calls_by_role` in `report.json`, the models in the subtitle of `report.html`, and `explanation_model` on each round's trace entry. `llm_calls` counts every call, including the report's summary paragraph. LLM-written text is labelled unverified in the report.
 
 ### How the score is computed
 
@@ -129,6 +121,8 @@ The score is one deterministic formula (`stardesign/scoring.py`, with `avidity.p
 contour length = (linker nucleotides + 2 junction nt) × 0.6 nm per nucleotide
 RMS distance   = sqrt(contour × 3.0 nm)
 ```
+
+Where each is used. The score never reads the RMS number itself; it uses its square: `c_eff` is the Gaussian-chain probability that the two linker ends meet at the exosite gap `d`, `(3 / (2π·RMS²))^(3/2) × exp(−3·d² / (2·RMS²))` in molar units, averaged over the allowed gap. The contour length feeds the same calculation (RMS² = contour × Kuhn length) and the `SPAN_SHORT` warning (the fully stretched linker is shorter than the nearest allowed gap). The RMS distance also drives the `SPAN_LONG` warning (above 1.6 × the farthest allowed gap) and is shown to the LLM diagnostician and in the reports.
 
 Because `c_eff` is much larger than `Kd_weak`, this is approximately *pKd of each aptamer + log10(c_eff)*, which is the usual avidity picture: affinities multiply, and the linker contributes an effective concentration.
 
