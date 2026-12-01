@@ -12,6 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read   # deploy-pages lists this run's artifacts; a private repo needs it
   contents: read
   pages: write
   id-token: write
