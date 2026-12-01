@@ -1,11 +1,10 @@
 name: Deploy demo to GitHub Pages
 
-# Publishes only the demo pages. The repository root is never served, so data/ and the rest of the repo stay off the site.
+# Publishes only the two demo pages. The repository root is never served, so data/ and the rest of the repo stay off the site.
 on:
   push:
     branches: [main]
     paths:
-      - "demo/index.html"
       - "demo/agent_graph_demo.html"
       - "demo/candidate_demo.html"
       - ".github/workflows/pages.yml"
@@ -32,7 +31,7 @@ jobs:
       - name: Stage the pages
         run: |
           mkdir _site
-          cp demo/index.html demo/agent_graph_demo.html demo/candidate_demo.html _site/
+          cp demo/agent_graph_demo.html demo/candidate_demo.html _site/
           touch _site/.nojekyll
           ls -l _site
       - uses: actions/configure-pages@v5
