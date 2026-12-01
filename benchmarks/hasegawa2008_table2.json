@@ -1,0 +1,29 @@
+{
+  "_comment": "HELD-OUT TRUTH. Read only by stardesign.benchmark after a run. No agent, tool or prompt may import or read this file.",
+  "source": {
+    "citation": "Hasegawa H, Taira K, Sode K, Ikebukuro K. Improvement of Aptamer Affinity by Dimerization. Sensors 2008, 8(2), 1090-1098.",
+    "doi": "10.3390/s8021090",
+    "url": "https://www.mdpi.com/1424-8220/8/2/1090",
+    "tables": "Table 1 (sequences), Table 2 (SPR binding parameters)",
+    "transcription": "Table 2 values re-checked against the paper's HTML on 2026-12-01."
+  },
+  "assay": "SPR, Biacore X, 25 C, biotinylated aptamer on SA chip, thrombin 30-150 nM, 5 mM KCl, 1:2 heterogeneous fit (two Kd per dimer)",
+  "design": "5'-TBA15-(dT)n-TBA29-3'",
+  "tba15": "GGTTGGTGTGGTTGG",
+  "tba29": "AGTCCGTGGTAGGGCAGGTTGGGGTGACT",
+  "constructs": [
+    {"linker_dT": 0,  "kd1_nM": 0.14, "kd2_nM": 0.15},
+    {"linker_dT": 5,  "kd1_nM": 0.06, "kd2_nM": 0.25},
+    {"linker_dT": 10, "kd1_nM": 0.74, "kd2_nM": 0.52},
+    {"linker_dT": 20, "kd1_nM": 0.35, "kd2_nM": 0.35}
+  ],
+  "monomers_nM": {"tba15_kd1": 20.2, "tba29_kd1": 3.5},
+  "paper_best_by_kd1": 5,
+  "caveats": [
+    "The text says 0, 5, 10, 15 and 20 dT were made, but Tables 1 and 2 list no 15-dT construct.",
+    "Kd1 and Kd2 come from a two-site fit. Linker 0 and linker 5 are close under the arithmetic mean of Kd1 and Kd2 (0.145 vs 0.155 nM), so 'best length' is sharply defined only by Kd1.",
+    "Affinity is non-monotonic in linker length (10 dT is the weakest dimer), which an ideal-chain model cannot produce.",
+    "Only four lengths were measured, so rank correlations over them have very low power.",
+    "The paper quotes the exosite I - exosite II distance (3.4 nm) used as a geometric parameter in stardesign.config.Physics; this is geometry, not binding data, but it comes from the same paper."
+  ]
+}
