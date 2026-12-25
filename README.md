@@ -20,7 +20,7 @@ Our AI agents work in a loop. Assemblers propose combinations, scorers predict f
 
 ## Results / demo
 
-_Screenshot, GIF, or link to a demo video._
+[![Demo: agent graph](https://img.shields.io/badge/demo-agent%20graph-2ea44f?logo=github)](https://brainfo.github.io/stardesign/agent_graph_demo.html)
 
 ## Presentation
 
@@ -102,6 +102,28 @@ Only four steps can call an LLM, and all of them are optional: without a key eve
 | Diagnostician | `Qwen3-235B-A22B` | `gemma3-27b` |
 | Reviser | `Qwen3-235B-A22B` | `gpt-6-luna` + `gemma3-27b` (proposals merged) |
 | Reporter | `Qwen3-235B-A22B` | `gpt-6-luna` |
+
+### Testing the existing score against Tables S1–S6
+
+```bash
+uv run python -m stardesign.measured_ranks --table data/table_S1_S6_combined.tsv
+```
+
+This retrospective benchmark passes each representable printed sequence through the graph's production scorer. It tests the default settings and the saved calibrated settings when available. It matches terminal modules exactly against whole sequences also present as monomers in the local registry, and preserves every intervening printed base. It checks full-sequence equality before comparing scores with assays.
+
+The output gives Spearman rank correlation, concordant and discordant pairs, ties, measured and scored coverage, and a sensitivity check excluding rows with conflicting spacer annotations. Higher PT and aPTT denote longer measured clotting time. Each SPR comparison uses slower dissociation as its direction. Equilibrium affinity is unavailable from these fields alone. The coverage section lists chemistry and module exclusions and gives exact sequence overlap with archived screens. Use `--out FILE` to save a new JSON result.
+
+### Learning an evidence-reporting instruction from Tables S1–S6
+
+When `data/table_S1_S6_combined.tsv` is available, the final report audits PT, aPTT and SPR coverage and checks both length columns against the printed sequence. The JSON report records the source file digest and affected row IDs. The audit runs locally, including in offline mode.
+
+```bash
+uv run python -m stardesign.evidence_loop --table data/table_S1_S6_combined.tsv
+```
+
+This command runs one generation using the LLM role settings in `.env`. The reporter counts fields in a development subset. The assembler proposes counting instructions, the diagnostician reviews them against local counts, and the reviser supplies a challenger. The reporter then tries both instructions on reserved rows. Prompts contain length and availability metadata. Identical printed sequences stay in the same split.
+
+The loop retains a revision only if it preserves every previously correct field on both splits and corrects at least one held-out field. The run writes `runs/evidence-*/evidence_run.json` with both predictions, the local answers, role calls and the retained instruction. Pass that file to `stardesign.run --evidence-policy FILE` to apply the instruction in a report, or to `stardesign.evidence_loop --policy FILE` as the next incumbent. Repeating the experiment on this TSV reuses its holdout. Testing transfer to another study requires new records.
 
 ### How the score is computed
 
