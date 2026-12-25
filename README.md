@@ -1,5 +1,7 @@
 # Stardesign-hackathon-20261201
 
+[![Demo: agent graph](https://img.shields.io/badge/demo-agent%20graph-2ea44f?logo=github)](https://brainfo.github.io/stardesign/agent_graph_demo.html)
+
 ## Team
 
 **Team name:** STAR Design
@@ -18,13 +20,9 @@ We’re helping aptamer researchers decide which fragment combinations to test i
 
 Our AI agents work in a loop. Assemblers propose combinations, scorers predict folding and binding, and a diagnostic agent explains where fragments interfere. A reviser sends suggested changes back to the assemblers. Researchers get a ranked shortlist of designs and plain-language rules they can test. Our first benchmark is whether the agents can identify the best-performing linker length in published thrombin data with the binding measurements hidden. It can suggest using other aptamers from the pool. We'd give the agents sequence and tools to predict the folds.
 
-## Results / demo
-
-[![Demo: agent graph](https://img.shields.io/badge/demo-agent%20graph-2ea44f?logo=github)](https://brainfo.github.io/stardesign/agent_graph_demo.html)
-
 ## Presentation
 
-Put your slides in [`presentation/`](presentation/) — a PDF is preferred. If the slides live online, add the link to [`presentation/README.md`](presentation/README.md).
+link in [`presentation/README.md`](presentation/README.md).
 
 ## How to run the code in this repository
 
