@@ -1,0 +1,8 @@
+<!-- Dark/light theme support for html-kit pages. Pure CSS handles the colors (via the
+     [data-theme] selectors in style.css); these two small snippets add the behaviour. -->
+
+<!-- 1) In <head>, BEFORE any styled content: sets the theme on first paint so there's no flash. -->
+<script>(function(){try{var t=localStorage.getItem('theme');if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+
+<!-- 2) Near the top of <body>: a floating toggle button (uses the .themebtn class from style.css). -->
+<button class=themebtn onclick="(function(){var d=document.documentElement,t=d.getAttribute('data-theme')=='dark'?'light':'dark';d.setAttribute('data-theme',t);try{localStorage.setItem('theme',t);}catch(e){}})()">&#9680; theme</button>
